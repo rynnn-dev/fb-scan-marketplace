@@ -3,6 +3,7 @@ import { stdin as input, stdout as output } from 'node:process';
 import type { Page } from 'playwright-core';
 import { LIMITS } from '../config/index.js';
 import { log } from '../util/logger.js';
+import { sleep } from '../util/sleep.js';
 
 export type BlockReason = 'login' | 'checkpoint' | 'captcha' | 'suspended' | 'unavailable';
 
@@ -18,6 +19,10 @@ const LABEL: Record<BlockReason, string> = {
   unavailable: 'halaman gagal dimuat',
 };
 
+/** Timeout total menunggu manusia menyelesaikan verifikasi di mode non-interaktif. */
+const WAIT_TIMEOUT_MS = 5 * 60 * 1_000;
+const WAIT_POLL_MS = 5_000;
+
 export async function waitForEnter(prompt: string): Promise<void> {
   const rl = readline.createInterface({ input, output });
   try {
@@ -25,6 +30,10 @@ export async function waitForEnter(prompt: string): Promise<void> {
   } finally {
     rl.close();
   }
+}
+
+export function isNonInteractive(): boolean {
+  return process.env['FB_SCAN_NONINTERACTIVE'] === '1';
 }
 
 async function safeCount(page: Page, selector: string): Promise<number> {
@@ -68,28 +77,69 @@ export async function detectBlock(page: Page): Promise<BlockReason | null> {
   return null;
 }
 
-/**
- * Menjeda eksekusi dan menyerahkan penyelesaian ke manusia.
- * Ini bukan bypass: script tidak pernah mencoba menembus verifikasi.
- */
-export async function ensureHealthy(page: Page, state: GuardState): Promise<void> {
-  let reason = await detectBlock(page);
+function assertPauseBudget(state: GuardState, reason: BlockReason): void {
+  if (state.pausesUsed >= LIMITS.maxHumanPauses) {
+    throw new Error(
+      `Terdeteksi ${LABEL[reason]} dan batas jeda manual ` +
+        `(${LIMITS.maxHumanPauses}x) sudah tercapai. Run dihentikan agar tidak memicu pembatasan.`,
+    );
+  }
+  state.pausesUsed += 1;
+}
 
-  while (reason) {
-    if (state.pausesUsed >= LIMITS.maxHumanPauses) {
+/**
+ * Mode UI: proses tidak punya stdin untuk menekan Enter, jadi kita memantau
+ * halaman sampai manusia menyelesaikan verifikasi di jendela Chrome.
+ * Tetap bukan bypass — tidak ada upaya menembus apa pun.
+ */
+async function waitForUnblock(page: Page, state: GuardState, reason: BlockReason): Promise<void> {
+  assertPauseBudget(state, reason);
+
+  log.warn(`Terdeteksi ${LABEL[reason]}.`);
+  log.warn('Selesaikan verifikasi di jendela Chrome. Script menunggu (maks 5 menit).');
+
+  let waited = 0;
+  let current: BlockReason | null = reason;
+
+  while (current) {
+    if (waited >= WAIT_TIMEOUT_MS) {
       throw new Error(
-        `Terdeteksi ${LABEL[reason]} dan batas jeda manual ` +
-          `(${LIMITS.maxHumanPauses}x) sudah tercapai. Run dihentikan agar tidak memicu pembatasan.`,
+        `Terdeteksi ${LABEL[current]} dan tidak terselesaikan dalam 5 menit. Run dihentikan.`,
       );
     }
 
-    state.pausesUsed += 1;
-    log.warn(`Terdeteksi ${LABEL[reason]}.`);
+    await sleep(WAIT_POLL_MS);
+    waited += WAIT_POLL_MS;
+
+    try {
+      current = await detectBlock(page);
+    } catch {
+      throw new Error('Halaman ditutup saat menunggu verifikasi. Run dihentikan.');
+    }
+  }
+
+  log.ok('Verifikasi selesai, melanjutkan scan.');
+}
+
+export async function ensureHealthy(page: Page, state: GuardState): Promise<void> {
+  const reason = await detectBlock(page);
+  if (!reason) return;
+
+  if (isNonInteractive()) {
+    await waitForUnblock(page, state, reason);
+    return;
+  }
+
+  let current: BlockReason | null = reason;
+
+  while (current) {
+    assertPauseBudget(state, current);
+    log.warn(`Terdeteksi ${LABEL[current]}.`);
     log.warn('Script tidak akan mencoba melewati ini. Selesaikan manual di jendela Chrome.');
 
     await waitForEnter('  Setelah selesai, tekan Enter untuk melanjutkan... ');
     await page.waitForTimeout(2_500);
 
-    reason = await detectBlock(page);
+    current = await detectBlock(page);
   }
 }

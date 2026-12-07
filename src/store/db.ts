@@ -25,6 +25,18 @@ export interface NewListingInput {
   rawText: string;
 }
 
+export interface ScanRunRow {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  keywordsScanned: number;
+  itemsSeen: number;
+  newItems: number;
+  exportedFile: string | null;
+  status: string;
+  note: string | null;
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS listings (
   item_id    TEXT PRIMARY KEY,
@@ -69,6 +81,9 @@ export class ListingStore {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     this.db = new DatabaseSync(DB_PATH);
     this.db.exec('PRAGMA journal_mode = WAL;');
+    // Server UI membuka koneksi baca bersamaan dengan proses scan yang menulis.
+    // Tanpa busy_timeout, salah satu akan gagal dengan SQLITE_BUSY.
+    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA);
   }
 
@@ -189,6 +204,30 @@ export class ListingStore {
       | Record<string, unknown>
       | undefined;
     return Number(row?.['total'] ?? 0);
+  }
+
+  listRuns(limit = 200): ScanRunRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, started_at, finished_at, keywords_scanned, items_seen,
+                new_items, exported_file, status, note
+           FROM scan_runs
+       ORDER BY id DESC
+          LIMIT ?`,
+      )
+      .all(limit) as Array<Record<string, unknown>>;
+
+    return rows.map((row) => ({
+      id: Number(row['id'] ?? 0),
+      startedAt: String(row['started_at'] ?? ''),
+      finishedAt: row['finished_at'] ? String(row['finished_at']) : null,
+      keywordsScanned: Number(row['keywords_scanned'] ?? 0),
+      itemsSeen: Number(row['items_seen'] ?? 0),
+      newItems: Number(row['new_items'] ?? 0),
+      exportedFile: row['exported_file'] ? String(row['exported_file']) : null,
+      status: String(row['status'] ?? ''),
+      note: row['note'] ? String(row['note']) : null,
+    }));
   }
 
   close(): void {

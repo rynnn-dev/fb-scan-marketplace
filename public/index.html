@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fb-scan-marketplace</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F3864'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot" aria-hidden="true"></span>
+        <h1>fb-scan-marketplace</h1>
+      </div>
+      <div id="status-badge" class="badge idle">Memuat…</div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Navigasi utama">
+      <button class="tab active" data-tab="keywords" role="tab" aria-selected="true">
+        Keyword
+      </button>
+      <button class="tab" data-tab="scan" role="tab" aria-selected="false">Scan</button>
+      <button class="tab" data-tab="exports" role="tab" aria-selected="false">
+        Hasil Export
+      </button>
+    </nav>
+
+    <main>
+      <section id="tab-keywords" class="panel active" role="tabpanel">
+        <div class="panel-head">
+          <h2>Daftar Keyword</h2>
+          <p class="hint">
+            Urutan menentukan keyword mana yang diproses lebih dulu. Kategori bersifat
+            opsional dan hanya dipakai sebagai label di file Excel.
+          </p>
+        </div>
+
+        <div id="warning-keywords" class="banner hidden" role="alert"></div>
+
+        <div class="toolbar">
+          <button id="btn-add-keyword" class="btn">+ Tambah Keyword</button>
+          <button id="btn-save-keywords" class="btn primary">Simpan Perubahan</button>
+          <span id="keywords-meta" class="meta"></span>
+        </div>
+
+        <div class="table-wrap">
+          <table id="keywords-table">
+            <thead>
+              <tr>
+                <th class="col-no">#</th>
+                <th>Keyword</th>
+                <th class="col-category">Kategori</th>
+                <th class="col-order">Urutan</th>
+                <th class="col-action"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="keywords-empty" class="empty hidden">Belum ada keyword. Tambahkan minimal satu.</p>
+        </div>
+      </section>
+
+      <section id="tab-scan" class="panel" role="tabpanel">
+        <div class="panel-head">
+          <h2>Jalankan Scan</h2>
+          <p class="hint">
+            Hanya satu scan yang bisa berjalan pada satu waktu. Chrome akan terbuka dan
+            tertutup otomatis.
+          </p>
+        </div>
+
+        <div id="warning-scan" class="banner hidden" role="alert"></div>
+
+        <div class="scan-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>Keyword yang diproses</h3>
+              <label class="check subtle">
+                <input type="checkbox" id="select-all" checked />
+                <span>Pilih semua</span>
+              </label>
+            </div>
+            <div id="scan-keywords" class="checklist"></div>
+
+            <label class="check pdf-toggle">
+              <input type="checkbox" id="pdf-toggle" />
+              <span>Sertakan file PDF</span>
+            </label>
+          </div>
+
+          <div class="card actions-card">
+            <button id="btn-run" class="btn primary big">Execute</button>
+            <button id="btn-stop" class="btn danger big" disabled>Stop</button>
+            <p id="run-hint" class="meta"></p>
+          </div>
+        </div>
+
+        <div class="progress">
+          <div class="progress-track"><div id="progress-bar"></div></div>
+          <span id="progress-text" class="meta"></span>
+        </div>
+
+        <pre id="log" class="log" aria-live="polite"></pre>
+      </section>
+
+      <section id="tab-exports" class="panel" role="tabpanel">
+        <div class="panel-head">
+          <h2>Hasil Export</h2>
+          <p class="hint">
+            File Excel dan PDF yang dihasilkan. Preview Excel ditampilkan maksimal 200 baris
+            pertama.
+          </p>
+        </div>
+
+        <div class="toolbar">
+          <button id="btn-refresh-exports" class="btn">Muat Ulang</button>
+          <span id="exports-meta" class="meta"></span>
+        </div>
+
+        <div class="table-wrap">
+          <table id="exports-table">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th class="col-type">Tipe</th>
+                <th class="col-date">Tanggal</th>
+                <th class="col-items">Item Baru</th>
+                <th class="col-size">Ukuran</th>
+                <th class="col-action">Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="exports-empty" class="empty hidden">Belum ada file export.</p>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <div id="preview-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3 id="preview-title">Preview</h3>
+          <button id="preview-close" class="btn ghost">Tutup</button>
+        </div>
+        <div id="preview-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

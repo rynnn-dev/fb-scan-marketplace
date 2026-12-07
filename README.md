@@ -93,6 +93,37 @@ npm run scan -- --only="sepeda lipat"
 
 ---
 
+## Menjalankan UI
+
+```bash
+npm run ui
+```
+
+Buka **http://127.0.0.1:8787** di browser.
+
+| Tab | Fungsi |
+|---|---|
+| **Keyword** | Tambah, ubah, hapus, dan urutkan keyword. Perubahan disimpan ke `config/keywords.json` |
+| **Scan** | Pilih semua atau sebagian keyword, aktifkan PDF, tekan Execute, pantau log live, hentikan dengan Stop |
+| **Hasil Export** | Daftar file `.xlsx` dan `.pdf`, tombol Download, dan Preview isi file |
+
+Catatan penting:
+
+- Server **hanya listen di `127.0.0.1`**. Permintaan dari host lain ditolak, termasuk lewat DNS rebinding.
+- Request mutasi wajib membawa header `X-FB-Scan`, sehingga halaman lain tidak bisa memicu scan lewat CSRF.
+- Hanya **satu scan** yang bisa berjalan. Tombol Execute dinonaktifkan dan API mengembalikan `409` jika dipaksa.
+- Stop mengirim SIGINT ke proses scan. Efektif setelah langkah yang sedang berjalan selesai (maksimal sekitar 60 detik), lalu SIGKILL otomatis setelah 10 detik jika masih hidup.
+- UI menjalankan `src/run.ts` sebagai **proses anak**, bukan di dalam server. Error pada scanner tidak mematikan UI.
+- CLI tetap berfungsi penuh. UI adalah tambahan, bukan pengganti.
+
+Kalau port 8787 dipakai proses lain:
+
+```bash
+PORT=8788 npm run ui
+```
+
+---
+
 ## Format Output
 
 | Kolom | Sumber |
@@ -110,20 +141,29 @@ Data penjual (nama, nomor telepon, profil) **tidak** diambil dan **tidak** disim
 
 ## Mengatur Keyword
 
-Lokasi: **`src/config/keywords.ts`**
+Source of truth: **`config/keywords.json`** — file yang sama dibaca oleh CLI dan UI.
 
-```ts
-export const KEYWORDS: KeywordConfig[] = [
-  { keyword: 'iphone bekas', category: 'Elektronik' },
-  { keyword: 'laptop bekas', category: 'Elektronik' },
-  { keyword: 'sepeda lipat', category: 'Olahraga' },
-  { keyword: 'drone bekas' }, // kategori opsional → otomatis "Lainnya"
-];
+```json
+[
+  { "keyword": "iphone bekas", "category": "Elektronik" },
+  { "keyword": "sepeda lipat", "category": "Olahraga" },
+  { "keyword": "drone bekas" }
+]
 ```
 
-- `category` **opsional**. Kalau kosong, dipakai `DEFAULT_CATEGORY` (`"Lainnya"`).
-- Tidak perlu build ulang atau restart. Simpan, lalu jalankan scan.
-- `category` hanya label untuk kolom Excel; tidak memengaruhi pencarian dan tidak menambah request ke Facebook.
+Bisa diedit dari dua tempat:
+
+1. **UI** (tab Keyword) — disarankan, karena ada validasi langsung.
+2. **Editor teks** — praktis untuk menambah banyak keyword sekaligus.
+
+Aturannya:
+
+- `keyword` **wajib**, tidak boleh kosong, maksimal 120 karakter, tidak boleh duplikat (case-insensitive).
+- `category` **opsional**, maksimal 60 karakter. Kalau kosong, dipakai `"Lainnya"`.
+- Maksimal **50 keyword**.
+- `src/config/keywords.ts` sekarang hanya loader. Jangan menaruh daftar keyword di sana.
+
+`category` hanya label untuk kolom Excel; tidak memengaruhi pencarian dan tidak menambah request ke Facebook.
 
 ### Aturan praktis memilih keyword
 
@@ -154,6 +194,16 @@ Script mendeteksi login-wall, checkpoint, CAPTCHA, dan akun dibatasi. Saat terde
 - Script **berhenti dan meminta kamu menyelesaikannya manual** di jendela Chrome.
 - Script **tidak pernah** mencoba menembus verifikasi.
 - Maksimal **3 jeda manual** per run. Setelah itu run dibatalkan.
+
+### Dari UI
+
+Tombol Execute menjalankan `src/run.ts` sebagai proses anak lewat `spawn`, bukan di dalam proses server. Konsekuensinya:
+
+- Error atau crash pada scanner tidak mematikan UI.
+- Proses bisa dihentikan (SIGINT) tanpa membunuh server.
+- Output CLI dialirkan ke panel log lewat SSE, dan progress dihitung dari baris `── Keyword N/M`.
+
+Keyword yang dipilih dikirim sebagai argumen `--only=` berulang. Urutan tetap mengikuti `config/keywords.json`, bukan urutan centang, supaya keyword prioritas tetap selesai lebih dulu.
 
 ---
 
@@ -201,10 +251,11 @@ Repo hanya berisi source, konfigurasi, dokumentasi, dan lockfile.
 
 | Di-commit | Tidak di-commit |
 |---|---|
-| `src/`, `fixtures/` | `node_modules/` |
-| `package.json`, `package-lock.json` | `data/` (DB, log, template) |
-| `README.md`, `RISK.md` | `exports/` |
-| `tsconfig.json`, `.gitignore`, `.gitattributes` | `.env`, file OS/editor |
+| `src/`, `server/`, `public/`, `test/`, `fixtures/` | `node_modules/` |
+| `config/keywords.json` | `data/` (DB, log, template) |
+| `package.json`, `package-lock.json` | `exports/` (xlsx, pdf) |
+| `README.md`, `RISK.md` | `.env`, file OS/editor |
+| `tsconfig.json`, `.gitignore`, `.gitattributes` | |
 
 `.gitattributes` menormalkan line ending ke LF, jadi file tidak akan tampak "seluruhnya berubah" saat dibuka di Windows.
 
@@ -229,9 +280,11 @@ Tiga hal yang **tidak ikut** dan perlu diperhatikan:
 ## Pengujian
 
 ```bash
-npm test          # test parser + ekstraksi DOM dari fixture lokal
+npm test          # parser + ekstraksi DOM dari fixture + API server
 npm run typecheck # TypeScript strict, tanpa emit
 ```
+
+Test server menjalankan aplikasi Express di port acak dengan direktori sementara, jadi tidak menyentuh `config/keywords.json` maupun database asli. Yang diuji: proteksi CSRF, validasi input, path traversal, dan perilaku saat template belum ada.
 
 Test ekstraksi memakai `fixtures/cards.sample.html`, **bukan** Facebook. Jadi kamu bisa mengembangkan parser tanpa menghasilkan request ke akun.
 
@@ -248,6 +301,10 @@ Test ekstraksi memakai `fixtures/cards.sample.html`, **bukan** Facebook. Jadi ka
 | `checkpoint keamanan` | Facebook minta verifikasi | Selesaikan manual di jendela Chrome, lalu Enter. Kalau 3x, hentikan minimal 24 jam |
 | `tidak ada card yang muncul` | Hasil kosong **atau** struktur DOM berubah | Cek manual di browser. Kalau manual ada tapi script tidak, selector perlu diperbarui |
 | Harga/lokasi kosong | Susunan card berubah | Periksa teks aslinya (lihat di bawah) |
+| `Port 8787 sudah dipakai` | Ada proses lain di port itu | `PORT=8788 npm run ui` |
+| Tombol Execute tidak aktif | Masih ada perubahan belum disimpan, tidak ada keyword tercentang, atau template belum ada | Lihat teks bantuan di bawah tombol |
+| Stop tidak langsung berefek | Proses sedang menyelesaikan langkah berjalan | Tunggu maksimal ~60 detik. SIGKILL otomatis dikirim setelah 10 detik |
+| UI tampil kosong / gaya rusak | Halaman dibuka lewat `file://` | Buka `http://127.0.0.1:8787`, bukan file HTML langsung |
 
 Melihat teks mentah card terakhir untuk mendiagnosis parser:
 
@@ -275,10 +332,24 @@ Yang sengaja **tidak** diimplementasikan: bypass CAPTCHA/checkpoint, stealth plu
 
 ```
 .
+├── config/
+│   └── keywords.json         # source of truth keyword (di-commit)
+├── server/
+│   ├── index.ts              # bootstrap UI lokal
+│   ├── app.ts                # factory Express (mudah diuji)
+│   ├── runner.ts             # spawn scan, lock, SSE, stop
+│   ├── security.ts           # guard localhost + CSRF
+│   └── routes/               # keywords, scan, exports
+├── public/
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+├── test/
+│   └── server.test.ts
 ├── src/
 │   ├── config/
 │   │   ├── index.ts          # path, timing, limit
-│   │   └── keywords.ts       # ← daftar keyword kamu
+│   │   └── keywords.ts       # loader config/keywords.json
 │   ├── browser/
 │   │   ├── session.ts        # launch Chrome profil khusus
 │   │   └── guard.ts          # deteksi blocker + pause/resume

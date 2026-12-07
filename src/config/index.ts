@@ -14,6 +14,7 @@ export const PROFILE_DIR = path.join(os.homedir(), '.fb-scan-chrome');
 
 export const DATA_DIR = path.join(ROOT_DIR, 'data');
 export const EXPORT_DIR = path.join(ROOT_DIR, 'exports');
+export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 export const DB_PATH = path.join(DATA_DIR, 'fb-scan.db');
 export const TEMPLATE_PATH = path.join(DATA_DIR, 'search-template.json');
 export const LOG_PATH = path.join(DATA_DIR, 'run.log');

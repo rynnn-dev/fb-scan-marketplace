@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import type { BrowserContext } from 'playwright-core';
 import { QUERY_PLACEHOLDER, TEMPLATE_PATH, TIMING } from './config/index.js';
 import { DEFAULT_CATEGORY, KEYWORDS } from './config/keywords.js';
+import { selectTargets } from './config/selection.js';
 import { ensureHealthy, type GuardState } from './browser/guard.js';
 import { launchProfile } from './browser/session.js';
 import { exportPdf } from './export/pdf.js';
@@ -17,6 +18,23 @@ interface SearchTemplate {
   locationHint?: string;
   radius?: string | null;
 }
+
+/**
+ * Stop dari UI dikirim sebagai SIGINT. Yang kita lakukan hanya menutup Chrome;
+ * proses utama lalu gagal secara wajar dan tetap mencatat status run ke DB.
+ */
+let stopRequested = false;
+let activeContext: BrowserContext | null = null;
+
+function requestStop(signal: NodeJS.Signals): void {
+  if (stopRequested) return;
+  stopRequested = true;
+  log.warn(`Menerima ${signal} — menutup Chrome dan menghentikan scan.`);
+  void activeContext?.close().catch(() => undefined);
+}
+
+process.on('SIGINT', () => requestStop('SIGINT'));
+process.on('SIGTERM', () => requestStop('SIGTERM'));
 
 function loadTemplate(): SearchTemplate {
   if (!fs.existsSync(TEMPLATE_PATH)) {
@@ -43,27 +61,31 @@ function loadTemplate(): SearchTemplate {
   };
 }
 
-function parseArgs(argv: string[]): { wantPdf: boolean; only: string | null } {
-  const onlyArg = argv.find((arg) => arg.startsWith('--only='));
-  return {
-    wantPdf: argv.includes('--pdf'),
-    only: onlyArg ? onlyArg.slice('--only='.length).trim().toLowerCase() : null,
-  };
+function parseArgs(argv: string[]): { wantPdf: boolean; only: string[] } {
+  let wantPdf = false;
+  const only: string[] = [];
+
+  for (const arg of argv) {
+    if (arg === '--pdf') {
+      wantPdf = true;
+      continue;
+    }
+    if (arg.startsWith('--only=')) {
+      const value = arg.slice('--only='.length).trim();
+      if (value.length > 0) only.push(value);
+    }
+  }
+
+  return { wantPdf, only };
 }
 
 async function main(): Promise<void> {
   const { wantPdf, only } = parseArgs(process.argv.slice(2));
-
-  const targets = only
-    ? KEYWORDS.filter(
-        (entry) =>
-          entry.keyword.toLowerCase() === only || entry.keyword.toLowerCase().includes(only),
-      )
-    : KEYWORDS;
+  const targets = selectTargets(KEYWORDS, only);
 
   if (targets.length === 0) {
     throw new Error(
-      `Tidak ada keyword yang cocok dengan "${only}".\n` +
+      `Tidak ada keyword yang cocok dengan "${only.join(', ')}".\n` +
         `Keyword tersedia: ${KEYWORDS.map((entry) => entry.keyword).join(', ')}`,
     );
   }
@@ -77,17 +99,19 @@ async function main(): Promise<void> {
   let itemsSeen = 0;
   let newItems = 0;
   let exportedFile: string | null = null;
-  let context: BrowserContext | null = null;
 
   log.info(`Template pencarian direkam: ${template.capturedAt}`);
   log.info(`Keyword yang akan diproses: ${targets.length}`);
 
   try {
-    context = await launchProfile();
+    activeContext = await launchProfile();
+    const context = activeContext;
     const page = context.pages()[0] ?? (await context.newPage());
     const guardState: GuardState = { pausesUsed: 0 };
 
     for (const [index, entry] of targets.entries()) {
+      if (stopRequested) throw new Error('Dihentikan oleh pengguna.');
+
       const category = entry.category ?? DEFAULT_CATEGORY;
       log.info(`── Keyword ${index + 1}/${targets.length}: "${entry.keyword}" (${category})`);
 
@@ -114,6 +138,8 @@ async function main(): Promise<void> {
       }
 
       log.info(`   ${listings.length} listing · ${freshForKeyword} baru · total baru ${newItems}`);
+
+      if (stopRequested) throw new Error('Dihentikan oleh pengguna.');
 
       if (index < targets.length - 1) {
         await randomSleep(TIMING.betweenKeywordsMs);
@@ -163,7 +189,8 @@ async function main(): Promise<void> {
     });
     process.exitCode = 1;
   } finally {
-    await context?.close().catch(() => undefined);
+    await activeContext?.close().catch(() => undefined);
+    activeContext = null;
     store.close();
   }
 }
