@@ -1,0 +1,13 @@
+# Normalisasi line ending agar konsisten lintas OS.
+# Tanpa ini, file yang di-commit dari Linux akan tampil "seluruh file berubah"
+# saat dibuka di Windows, dan sebaliknya.
+* text=auto eol=lf
+
+# File biner tidak boleh dinormalisasi.
+*.xlsx binary
+*.pdf binary
+*.db binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary

@@ -1,0 +1,28 @@
+{
+  "name": "fb-scan-marketplace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scanner on-demand untuk Facebook Marketplace, khusus pencarian barang bekas.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "login": "node --disable-warning=ExperimentalWarning --import tsx src/scripts/login.ts",
+    "scan": "node --disable-warning=ExperimentalWarning --import tsx src/run.ts",
+    "scan:pdf": "node --disable-warning=ExperimentalWarning --import tsx src/run.ts --pdf",
+    "test": "node --disable-warning=ExperimentalWarning --import tsx src/scripts/test-normalize.ts && node --disable-warning=ExperimentalWarning --import tsx src/scripts/test-extraction.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "pdfkit": "^0.21.0",
+    "playwright-core": "^1.65.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pdfkit": "^0.17.7",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

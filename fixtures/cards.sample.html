@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture card Marketplace</title>
+  </head>
+  <body>
+    <!-- Struktur meniru card Marketplace: teks dipisah baris oleh elemen block. -->
+    <div id="results">
+      <a href="/marketplace/item/111111/?ref=search">
+        <div>Rp 4.500.000</div>
+        <div>iPhone 12 128GB Fullset</div>
+        <div>Bandung, Jawa Barat</div>
+      </a>
+
+      <a href="/marketplace/item/222222/?ref=search">
+        <div>Rp 350.000</div>
+        <div>Sepeda Lipat Pacific</div>
+        <div>Dikirim dari Cimahi</div>
+      </a>
+
+      <!-- Duplikat: harus dibuang oleh dedupe berbasis item id. -->
+      <a href="/marketplace/item/111111/?ref=search">
+        <div>duplikat</div>
+      </a>
+
+      <!-- Tanpa teks: harus dilewati. -->
+      <a href="/marketplace/item/333333/?ref=search"></a>
+
+      <!-- Bukan listing: harus diabaikan selector. -->
+      <a href="/marketplace/category/999999/">
+        <div>Kategori</div>
+      </a>
+    </div>
+  </body>
+</html>

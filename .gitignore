@@ -1,0 +1,56 @@
+# ============================================================
+# fb-scan-marketplace
+#
+# DI-COMMIT   : kode, package.json, package-lock.json, docs, fixtures
+# TIDAK       : dependency, data runtime, hasil scan, file OS/editor
+#
+# Prinsip: repo harus bisa di-clone di PC lain, lalu cukup `npm install`.
+# ============================================================
+
+# --- Dependency (dipasang ulang dengan npm install) ---
+node_modules/
+
+# --- Data runtime: mesin-spesifik, tidak boleh ikut repo ---
+# Berisi fb-scan.db, run.log, dan search-template.json.
+# search-template.json menyimpan lokasi + radius yang hanya valid
+# di PC tempat URL itu direkam.
+data/
+
+# --- Hasil scan (xlsx/pdf) ---
+exports/
+
+# --- Log ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Environment / secret ---
+.env
+.env.*
+!.env.example
+
+# --- Build & cache ---
+dist/
+build/
+*.tsbuildinfo
+.cache/
+.tmp/
+
+# --- Artifact pengujian ---
+test-results/
+playwright-report/
+coverage/
+
+# --- Editor & OS ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- Tooling lokal ---
+.codebase-memory/
