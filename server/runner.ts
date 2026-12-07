@@ -11,6 +11,8 @@ export interface LogEntry {
 
 export interface ScanStatus {
   running: boolean;
+  /** True saat scan berhenti menunggu pengguna menyelesaikan verifikasi di Chrome. */
+  waiting: boolean;
   startedAt: string | null;
   selected: string[];
   pdf: boolean;
@@ -50,6 +52,7 @@ export class ScanRunner {
   private readonly buffers: Record<'stdout' | 'stderr', string> = { stdout: '', stderr: '' };
   private readonly heartbeat: NodeJS.Timeout;
   private running = false;
+  private waiting = false;
   private startedAt: string | null = null;
   private selected: string[] = [];
   private pdf = false;
@@ -65,6 +68,7 @@ export class ScanRunner {
   getStatus(): ScanStatus {
     return {
       running: this.running,
+      waiting: this.waiting,
       startedAt: this.startedAt,
       selected: [...this.selected],
       pdf: this.pdf,
@@ -101,6 +105,7 @@ export class ScanRunner {
     this.exitCode = null;
     this.error = null;
     this.progress = null;
+    this.waiting = false;
 
     this.push('system', `Run dimulai · ${keywords.length} keyword · PDF ${pdf ? 'aktif' : 'nonaktif'}`);
     this.broadcast(`event: state\ndata: ${JSON.stringify(this.getStatus())}\n\n`);
@@ -209,6 +214,18 @@ export class ScanRunner {
     const line = stripAnsi(rawLine).replace(/\r$/, '');
     if (line.length === 0) return;
 
+    // Penanda internal dari guard: mengubah status tanpa mengotori panel log.
+    if (line.includes('[STATE] verification_waiting')) {
+      this.waiting = true;
+      this.broadcast(`event: state\ndata: ${JSON.stringify(this.getStatus())}\n\n`);
+      return;
+    }
+    if (line.includes('[STATE] verification_resumed')) {
+      this.waiting = false;
+      this.broadcast(`event: state\ndata: ${JSON.stringify(this.getStatus())}\n\n`);
+      return;
+    }
+
     const entry: LogEntry = { at: new Date().toISOString(), stream, line };
     this.ring.push(entry);
     if (this.ring.length > MAX_LOG_LINES) this.ring.shift();
@@ -227,6 +244,7 @@ export class ScanRunner {
 
   private finish(code: number | null): void {
     this.running = false;
+    this.waiting = false;
     this.exitCode = code;
     this.child = null;
     this.progress = null;

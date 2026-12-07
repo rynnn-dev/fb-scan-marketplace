@@ -70,21 +70,46 @@ function initTabs() {
 
 // ── Keyword ────────────────────────────────────────────────
 
-function iconButton(label, title, handler, disabled = false) {
+function iconButton(content, title, handler, disabled = false) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn icon';
-  button.textContent = label;
   button.title = title;
   button.setAttribute('aria-label', title);
   button.disabled = Boolean(disabled);
+
+  if (typeof content === 'string') button.textContent = content;
+  else button.append(content);
+
   button.addEventListener('click', handler);
   return button;
+}
+
+/**
+ * Karakter ↑/↓ tidak selalu tersedia di font stack sistem — di sebagian
+ * lingkungan ia jatuh ke glyph lain dan tampak rusak. SVG selalu konsisten.
+ */
+function chevron(direction) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', direction === 'up' ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4');
+  svg.append(path);
+  return svg;
 }
 
 function markDirty() {
   state.dirty = true;
   $('#btn-save-keywords').disabled = false;
+  $('#dirty-dot').classList.remove('hidden');
   updateRunAvailability();
 }
 
@@ -124,13 +149,15 @@ function renderKeywords() {
     const orderCell = document.createElement('td');
     orderCell.className = 'col-order';
     orderCell.append(
-      iconButton('↑', 'Naikkan', () => moveKeyword(index, -1), index === 0),
-      iconButton('↓', 'Turunkan', () => moveKeyword(index, 1), index === state.keywords.length - 1),
+      iconButton(chevron('up'), 'Naikkan', () => moveKeyword(index, -1), index === 0),
+      iconButton(chevron('down'), 'Turunkan', () => moveKeyword(index, 1), index === state.keywords.length - 1),
     );
 
     const actionCell = document.createElement('td');
     actionCell.className = 'col-action';
-    actionCell.append(iconButton('Hapus', 'Hapus keyword', () => removeKeyword(index)));
+    const deleteButton = iconButton('Hapus', 'Hapus keyword', () => removeKeyword(index));
+    deleteButton.classList.add('danger-ghost');
+    actionCell.append(deleteButton);
 
     row.append(number, keywordCell, categoryCell, orderCell, actionCell);
     tbody.append(row);
@@ -139,6 +166,7 @@ function renderKeywords() {
   $('#keywords-empty').classList.toggle('hidden', state.keywords.length !== 0);
   $('#keywords-meta').textContent = `${state.keywords.length} keyword`;
   $('#btn-save-keywords').disabled = !state.dirty;
+  $('#dirty-dot').classList.toggle('hidden', !state.dirty);
   updateRunAvailability();
 }
 
@@ -207,6 +235,7 @@ function renderChecklist() {
 
     const label = document.createElement('label');
     label.className = 'check';
+    label.dataset.keyword = entry.keyword;
 
     const input = document.createElement('input');
     input.type = 'checkbox';
@@ -219,14 +248,35 @@ function renderChecklist() {
     });
 
     const text = document.createElement('span');
+    text.className = 'check-keyword';
     text.textContent = entry.keyword;
 
-    label.append(input, text);
+    const status = document.createElement('span');
+    status.className = 'check-status';
+
+    label.append(input, text, status);
     container.append(label);
   }
 
   syncSelectAll();
+  highlightActiveKeyword();
   updateRunAvailability();
+}
+
+/**
+ * Menandai satu baris keyword yang sedang diproses.
+ * Data ini datang dari progress di status scan, bukan dari state lokal.
+ */
+function highlightActiveKeyword() {
+  const active = state.status?.running ? (state.status.progress?.keyword ?? null) : null;
+
+  document.querySelectorAll('#scan-keywords .check').forEach((label) => {
+    const isActive = active !== null && label.dataset.keyword === active;
+    label.classList.toggle('is-active', isActive);
+
+    const status = label.querySelector('.check-status');
+    if (status) status.textContent = isActive ? 'sedang diproses' : '';
+  });
 }
 
 function syncSelectAll() {
@@ -236,6 +286,9 @@ function syncSelectAll() {
 
   selectAll.checked = total > 0 && selected === total;
   selectAll.indeterminate = selected > 0 && selected < total;
+
+  const label = $('#select-all-label');
+  if (label) label.textContent = `Pilih semua (${total})`;
 }
 
 function updateRunAvailability() {
@@ -246,7 +299,8 @@ function updateRunAvailability() {
   $('#btn-stop').disabled = !state.scanning;
 
   const hint = $('#run-hint');
-  if (state.scanning) hint.textContent = 'Scan sedang berjalan.';
+  if (state.status?.waiting) hint.textContent = 'Menunggu verifikasi di jendela Chrome.';
+  else if (state.scanning) hint.textContent = 'Scan sedang berjalan.';
   else if (state.dirty) hint.textContent = 'Simpan perubahan keyword dulu.';
   else if (state.selected.size === 0) hint.textContent = 'Pilih minimal satu keyword.';
   else if (!templateOk) hint.textContent = 'Jalankan npm run login dulu.';
@@ -262,7 +316,10 @@ function applyStatus(status) {
   const badge = $('#status-badge');
   badge.className = 'badge';
 
-  if (status.running) {
+  if (status.waiting) {
+    badge.classList.add('warn');
+    badge.textContent = 'Menunggu kamu';
+  } else if (status.running) {
     badge.classList.add('running');
     badge.textContent = status.progress
       ? `Scan ${status.progress.current}/${status.progress.total}`
@@ -280,8 +337,12 @@ function applyStatus(status) {
 
   updateTemplateWarning(status.templateExists);
 
+  const waitingBanner = $('#waiting-banner');
+  if (waitingBanner) waitingBanner.classList.toggle('hidden', status.waiting !== true);
+
   const bar = $('#progress-bar');
   const label = $('#progress-text');
+  const percentLabel = $('#progress-percent');
 
   if (status.running && status.progress) {
     const percent = Math.round(
@@ -289,11 +350,14 @@ function applyStatus(status) {
     );
     bar.style.width = `${percent}%`;
     label.textContent = `${status.progress.current}/${status.progress.total} · ${status.progress.keyword}`;
+    percentLabel.textContent = `${percent}% selesai`;
   } else {
     bar.style.width = '0%';
-    label.textContent = '';
+    label.textContent = status.error ? 'Scan terakhir gagal.' : 'Siap memulai scan.';
+    percentLabel.textContent = '';
   }
 
+  highlightActiveKeyword();
   updateRunAvailability();
 }
 
@@ -442,7 +506,7 @@ function renderExports() {
     const type = document.createElement('td');
     type.className = 'col-type';
     const badge = document.createElement('span');
-    badge.className = 'badge idle';
+    badge.className = `badge type-${entry.type}`;
     badge.textContent = entry.type.toUpperCase();
     type.append(badge);
 
@@ -558,6 +622,27 @@ function wireButtons() {
   $('#btn-stop').addEventListener('click', stopScan);
   $('#btn-refresh-exports').addEventListener('click', loadExports);
   $('#preview-close').addEventListener('click', closePreview);
+  $('#btn-cancel-waiting').addEventListener('click', stopScan);
+
+  $('#btn-copy-log').addEventListener('click', async () => {
+    const text = $('#log').innerText;
+    if (!text.trim()) {
+      toast('Log masih kosong.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Log disalin ke clipboard.');
+    } catch {
+      toast('Gagal menyalin log.', true);
+    }
+  });
+
+  $('#btn-clear-log').addEventListener('click', () => {
+    // Hanya membersihkan tampilan. Buffer di server tetap utuh dan dikirim
+    // ulang saat koneksi SSE dibuka kembali.
+    $('#log').replaceChildren();
+  });
 
   $('#select-all').addEventListener('change', (event) => {
     if (event.target.checked) {

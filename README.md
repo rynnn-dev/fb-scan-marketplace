@@ -113,6 +113,7 @@ Catatan penting:
 - Request mutasi wajib membawa header `X-FB-Scan`, sehingga halaman lain tidak bisa memicu scan lewat CSRF.
 - Hanya **satu scan** yang bisa berjalan. Tombol Execute dinonaktifkan dan API mengembalikan `409` jika dipaksa.
 - Stop mengirim SIGINT ke proses scan. Efektif setelah langkah yang sedang berjalan selesai (maksimal sekitar 60 detik), lalu SIGKILL otomatis setelah 10 detik jika masih hidup.
+- Saat scan berhenti menunggu verifikasi di Chrome, badge berubah amber dan muncul banner dengan tombol "Batalkan scan".
 - UI menjalankan `src/run.ts` sebagai **proses anak**, bukan di dalam server. Error pada scanner tidak mematikan UI.
 - CLI tetap berfungsi penuh. UI adalah tambahan, bukan pengganti.
 
@@ -121,6 +122,8 @@ Kalau port 8787 dipakai proses lain:
 ```bash
 PORT=8788 npm run ui
 ```
+
+Referensi visual dan prompt desainnya ada di `docs/ui-design/` dan `docs/ui-design-prompt.md`.
 
 ---
 

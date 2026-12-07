@@ -95,6 +95,9 @@ function assertPauseBudget(state: GuardState, reason: BlockReason): void {
 async function waitForUnblock(page: Page, state: GuardState, reason: BlockReason): Promise<void> {
   assertPauseBudget(state, reason);
 
+  // Penanda mesin: dibaca runner untuk menyalakan indikator di UI.
+  // Tidak ditampilkan ke pengguna karena difilter oleh runner.
+  log.info('[STATE] verification_waiting');
   log.warn(`Terdeteksi ${LABEL[reason]}.`);
   log.warn('Selesaikan verifikasi di jendela Chrome. Script menunggu (maks 5 menit).');
 
@@ -118,6 +121,7 @@ async function waitForUnblock(page: Page, state: GuardState, reason: BlockReason
     }
   }
 
+  log.info('[STATE] verification_resumed');
   log.ok('Verifikasi selesai, melanjutkan scan.');
 }
 
@@ -134,6 +138,7 @@ export async function ensureHealthy(page: Page, state: GuardState): Promise<void
 
   while (current) {
     assertPauseBudget(state, current);
+    log.info('[STATE] verification_waiting');
     log.warn(`Terdeteksi ${LABEL[current]}.`);
     log.warn('Script tidak akan mencoba melewati ini. Selesaikan manual di jendela Chrome.');
 
@@ -142,4 +147,6 @@ export async function ensureHealthy(page: Page, state: GuardState): Promise<void
 
     current = await detectBlock(page);
   }
+
+  log.info('[STATE] verification_resumed');
 }
